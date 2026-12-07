@@ -17,8 +17,9 @@ fi
 
 while true; do
   LIST=$(curl -fsS -m 30 -H "X-Recorder-Secret: $SECRET" "$API/api/v1/internal/recordings/pending-deletion" 2>/dev/null) || LIST=""
-  # [{"id":"...","directory":"..."},...] -> one object per line
-  printf '%s' "$LIST" | sed 's/},{/}\n{/g; s/^\[//; s/\]$//' | while IFS= read -r ITEM; do
+  # [{"id":"...","directory":"..."},...] -> one object per line. The trailing newline matters: `read` drops a last line
+  # without one, which skipped the last (with a single deletion: the only) recording every time.
+  printf '%s\n' "$LIST" | sed 's/},{/}\n{/g; s/^\[//; s/\]$//' | while IFS= read -r ITEM; do
     [ -n "$ITEM" ] || continue
     ID=$(printf '%s' "$ITEM" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
     DIRECTORY=$(printf '%s' "$ITEM" | sed -n 's/.*"directory":"\([^"]*\)".*/\1/p')
