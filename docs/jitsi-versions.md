@@ -29,6 +29,20 @@
 | Prosody data in `/var/lib/prosody`, must be writable by uid 1000 | New volumes `prosody-cfg` and `prosody-data`; the old root-owned `prosody-config` is no longer used (JWT users have no stored accounts; service accounts are re-registered from the env) |
 | Jibri: PulseAudio, no `SYS_ADMIN`, no `/dev/snd`, storage in `/storage` | `jibri-storage:/storage`, `JIBRI_RECORDING_DIR=/storage/recordings`; `cap_add`/`devices` removed |
 
+### Found by running the whole stack locally (2026-12-07), fixed in the compose
+
+* **Every token holder became moderator.** With `ENABLE_AUTH=1` + `AUTH_TYPE=jwt` jicofo turns on its own
+  authentication, and jicofo grants owner to every authenticated participant (with JWT: everyone). `ENABLE_AUTO_OWNER=false`
+  does not cover this. Now `JICOFO_ENABLE_AUTH=0`: prosody still rejects anyone without a valid token, and the only
+  source of moderator rights is `token_affiliation`. Verified: instructor token -> moderator, student token -> participant.
+  The same template logic exists in 11031, so the live server most likely has this bug today.
+* **Recording could never start.** The compose set `XMPP_RECORDER_DOMAIN`, a legacy name only Jibri and the account
+  set-up still read; prosody, jicofo and the web config use `XMPP_HIDDEN_DOMAIN` (default `hidden.meet.jitsi`). Jibri
+  logged in as `recorder@recorder.meet.jitsi`, a domain prosody does not serve. Now `XMPP_HIDDEN_DOMAIN: hidden.meet.jitsi`.
+  Verified: auto-record starts, stop runs `finalize.sh`, the files land in the `lecture-recordings` volume as uid 1000.
+* The test setup (HTTP on 8000, relative BOSH, Jibri sharing web's network) is local only; the committed compose is
+  what Coolify runs.
+
 The old volumes `prosody-config` and `jibri-recordings` stay on the disk until removed by hand; delete them once the new
 stack works (`docker volume ls | grep -E 'prosody-config|jibri-recordings'`).
 

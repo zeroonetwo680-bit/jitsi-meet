@@ -24,7 +24,10 @@ x-common-env: &common-env
   JWT_ACCEPTED_AUDIENCES: ${JWT_ACCEPTED_AUDIENCES:-abaqera}
   # Server-side lecture recording (Jibri). Needs the snd-aloop kernel module on the VPS, see docs/jitsi-recording.md
   ENABLE_RECORDING: ${ENABLE_RECORDING:-1}
-  XMPP_RECORDER_DOMAIN: recorder.meet.jitsi
+  # The recorder's hidden XMPP domain. Must be XMPP_HIDDEN_DOMAIN: prosody, jicofo and the web config read only this
+  # name (XMPP_RECORDER_DOMAIN is a legacy fallback that only Jibri and the account set-up still read, so setting it
+  # made Jibri log in to a domain prosody does not serve and every recording failed).
+  XMPP_HIDDEN_DOMAIN: hidden.meet.jitsi
   JIBRI_BREWERY_MUC: jibribrewery
   JIBRI_XMPP_USER: jibri
   JIBRI_RECORDER_USER: recorder
@@ -87,6 +90,10 @@ services:
       # Jicofo must not hand moderator to the first person in the room or to whoever is left:
       # the token (via token_affiliation) is the only source of moderator rights.
       ENABLE_AUTO_OWNER: ${ENABLE_AUTO_OWNER:-false}
+      # Jicofo's own authentication must stay off with JWT: it grants owner (moderator) to every authenticated
+      # participant, and with JWT every participant is authenticated, so students became moderators too. Prosody
+      # still refuses anyone without a valid token (token_verification, guests off); jicofo only stops handing out roles.
+      JICOFO_ENABLE_AUTH: ${JICOFO_ENABLE_AUTH:-0}
     depends_on: [prosody]
 
   jvb:

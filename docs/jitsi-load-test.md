@@ -54,7 +54,7 @@ After the room test, repeat step 2 with 5 fake senders (`--senders=5`) to see th
 |---|---|---|
 | Outgoing bandwidth of the VPS | `nload` / `iftop` on the VPS, the provider's graph | Mbps per participant (expect 0.5 to 2), and the port's limit |
 | JVB CPU and RAM | `docker stats` (jvb container), `htop` | CPU above about 70 % of the VPS |
-| JVB's own numbers | `docker exec <jvb> curl -s localhost:8080/colibri/stats` (private port, not public) | `participants`, `conferences`, `stress_level` (above 0.8 = overloaded), `bit_rate_download` / `bit_rate_upload` |
+| JVB's own numbers | `docker exec <jvb> sh -c 'curl -s localhost:8080/metrics \| grep -E "^jitsi_jvb_(current_endpoints\|conferences\|stress\|outgoing_bitrate\|incoming_bitrate\|outgoing_loss_fraction\|endpoints_ice_failed_total) "'` (private port, not public) | `current_endpoints` (participants), `conferences`, `stress` (above 0.8 = overloaded), `outgoing_bitrate` (bits/s), `outgoing_loss_fraction`, `endpoints_ice_failed_total` (people who could not connect media: should stay 0 with TURN). `localhost:8080/debug/stats` gives `load_management.state` (`NOT_OVERLOADED` / `OVERLOADED`) |
 | API, website, database | their normal response times during the test | they share the VPS: they must not slow down |
 | Quality on a real student device | one real laptop and one phone in the room | video freezes, audio cuts, join time |
 | Jibri (if recording) | `docker stats` (jibri) | about 1 core and 2 to 3 GB per recording |

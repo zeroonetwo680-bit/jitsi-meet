@@ -21,9 +21,15 @@ if [ -z "${PUBLIC_URL}" ]; then
 elif ! command -v curl >/dev/null 2>&1; then
     ok "web: PUBLIC_URL=${PUBLIC_URL} (curl not in the image, reachability not checked)"
 else
-    code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "${PUBLIC_URL}/" 2>/dev/null || echo 000)
+    # Same certificate rule as Jibri's Chrome (IGNORE_CERTIFICATE_ERRORS).
+    insecure=""
+    case "${IGNORE_CERTIFICATE_ERRORS:-}" in 1|true|TRUE|True) insecure="-k" ;; esac
+    code=$(curl -s ${insecure} -o /dev/null -m 15 -w '%{http_code}' "${PUBLIC_URL}/" 2>/dev/null)
+    rc=$?
     if [ "${code}" -ge 200 ] 2>/dev/null && [ "${code}" -lt 400 ]; then
         ok "web: ${PUBLIC_URL} answers HTTP ${code}"
+    elif [ "${rc}" -eq 60 ] || [ "${rc}" -eq 35 ]; then
+        fail "web: ${PUBLIC_URL} has an untrusted or broken TLS certificate (curl exit ${rc}): Jibri's Chrome will not open it"
     else
         fail "web: ${PUBLIC_URL} answers HTTP ${code} from inside the container (DNS, proxy or Cloudflare blocking the server itself?)"
     fi
