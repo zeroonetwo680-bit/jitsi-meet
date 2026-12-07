@@ -34,9 +34,11 @@ RUN VER=$(cat /out/libs/app.bundle.min.js /out/css/all.css | sha256sum | cut -c1
  && grep -q "css/all.css?v=${VER}" /out/index.html
 
 # ---------- Stage 2: official jitsi/web image + our custom frontend ----------
-# Keep this tag in sync with JITSI_TAG used for prosody/jicofo/jvb in docker-compose.yml.
+# Pinned to the docker-jitsi-meet release that ships this fork's upstream base (jitsi-meet 11509, see
+# docs/jitsi-versions.md). Keep it equal to JITSI_TAG in docker-compose.yml and to docker/jibri/Dockerfile.
+# Images come from ghcr.io: Docker Hub's jitsi/* stopped updating in June 2026 (its "stable" is still 11031).
 # (Not an ARG on purpose: Coolify's Dockerfile mode injects ARGs and breaks ARG-before-FROM.)
-FROM jitsi/web:stable
+FROM ghcr.io/jitsi/web:stable-11509-2
 
 # config.js / interface_config.js are generated from env vars by the image at start-up (/config),
 # so we only overlay the compiled frontend files.

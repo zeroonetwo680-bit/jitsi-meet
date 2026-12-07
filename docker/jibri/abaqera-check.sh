@@ -1,4 +1,4 @@
-#!/usr/bin/with-contenv bash
+#!/command/with-contenv bash
 # Abaqera: say plainly at start-up why lecture recording would fail. Prints "ABAQERA-CHECK OK|FAIL|WARN ..." lines to
 # the Jibri container log (Coolify, service "jibri"). Never stops the container.
 
@@ -6,11 +6,13 @@ ok()   { echo "ABAQERA-CHECK OK   $*"; }
 fail() { echo "ABAQERA-CHECK FAIL $*"; }
 warn() { echo "ABAQERA-CHECK WARN $*"; }
 
-# 1. Virtual sound card (snd-aloop on the host). Without it Chrome has no audio device and every recording fails at once.
-if grep -qi loopback /proc/asound/cards 2>/dev/null; then
-    ok "sound: ALSA Loopback card present"
+# 1. Shared memory for Chrome (the image refuses to start below 2 GB, this just says it plainly). Audio goes through
+#    PulseAudio inside the container since docker-jitsi-meet stable-11146: the snd-aloop host module is no longer needed.
+shm=$(df -Pm /dev/shm 2>/dev/null | awk 'NR==2 {print $2}')
+if [ "${shm:-0}" -ge 2000 ] 2>/dev/null; then
+    ok "shm: /dev/shm is ${shm} MB"
 else
-    fail "sound: no ALSA Loopback card. On the VPS run: sudo modprobe snd-aloop && echo snd-aloop | sudo tee /etc/modules-load.d/snd-aloop.conf, then redeploy"
+    fail "shm: /dev/shm is ${shm:-?} MB, Chrome needs 2 GB (shm_size: 2gb on the jibri service)"
 fi
 
 # 2. The address Jibri's Chrome opens.
@@ -34,10 +36,12 @@ fi
 # 4. Where finished recordings go.
 [ -n "${RECORDER_API_URL}" ] && ok "api: RECORDER_API_URL=${RECORDER_API_URL}" || warn "api: RECORDER_API_URL is empty: files are recorded but not registered in the dashboard"
 [ -n "${RECORDER_SECRET}" ] && ok "api: RECORDER_SECRET set" || warn "api: RECORDER_SECRET is empty: files are recorded but not registered in the dashboard"
-for dir in "${JIBRI_RECORDING_DIR:-/config/recordings}" "${RECORDINGS_ROOT:-/recordings}"; do
-    if [ -d "${dir}" ]; then
+for dir in "${JIBRI_RECORDING_DIR:-/storage/recordings}" "${RECORDINGS_ROOT:-/recordings}"; do
+    if [ -d "${dir}" ] && [ -w "${dir}" ]; then
         free=$(df -Pm "${dir}" 2>/dev/null | awk 'NR==2 {print $4}')
-        ok "disk: ${dir} exists, ${free:-?} MB free"
+        ok "disk: ${dir} is writable, ${free:-?} MB free"
+    elif [ -d "${dir}" ]; then
+        fail "disk: ${dir} is not writable by uid $(id -u) (Jibri runs unprivileged since stable-11146)"
     else
         warn "disk: ${dir} does not exist"
     fi

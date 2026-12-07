@@ -8,6 +8,12 @@ config.disableInitialGUM = false;
 // Arabic first: the academy's audience. A language chosen in the settings dialog still wins.
 config.defaultLanguage = 'ar';
 
+// Load (docs/jitsi-load-test.md): each person receives video from at most the 4 most recent speakers, not from
+// everyone with a camera on. Simulcast stays on so the bridge can send each viewer a lower layer; the bridge also
+// suspends the layers nobody is watching (always on in this lib-jitsi-meet, there is no switch for it).
+config.channelLastN = 4;
+config.disableSimulcast = false;
+
 // Who may turn the camera, microphone or screen sharing on is decided per role in the academy dashboard
 // ("Lecture room settings") and travels in the token's context.features. The buttons below are hidden for
 // anyone the token does not allow (react/features/media-permissions/functions.ts); without a token the

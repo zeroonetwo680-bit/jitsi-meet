@@ -1,6 +1,6 @@
 #!/bin/bash
 # Called by Jibri when a recording has ended, with the recording directory as its only argument:
-#   /config/recordings/<id>/<room>_<timestamp>.mp4 and metadata.json
+#   /storage/recordings/<id>/<room>_<timestamp>.mp4 and metadata.json
 # 1. asks the Abaqera API which course / cohort / session the room belongs to (it answers with the target directory),
 # 2. copies the files to $RECORDINGS_ROOT/<that directory> and checks the copy, 3. tells the API the recording is ready.
 # Nothing is removed before the copy was verified; on any failure the files are kept (see "_unregistered").

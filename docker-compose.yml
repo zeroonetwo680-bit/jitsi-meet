@@ -1,6 +1,8 @@
 # Coolify: New Resource -> Docker Compose (from Git repo) -> point to this file.
 # Set the domain on the "web" service (port 80) and fill the env vars in .env.example.
-# Open UDP 10000 on the VPS firewall (ufw allow 10000/udp).
+# Firewall and DNS: docs/jitsi-turn.md (UDP 10000 for media, 3478 + 5349 + the relay range for TURN).
+# Versions: every Jitsi image is pinned to one docker-jitsi-meet release (JITSI_TAG here, FROM in Dockerfile and
+# docker/jibri/Dockerfile). Change all three together, see docs/jitsi-versions.md.
 
 x-common-env: &common-env
   TZ: ${TZ:-UTC}
@@ -35,7 +37,8 @@ services:
     restart: unless-stopped
     environment:
       <<: *common-env
-      SERVICE_FQDN_WEB_80: ""
+      # The web image listens on 8000 since docker-jitsi-meet stable-11146 (it runs unprivileged).
+      SERVICE_FQDN_WEB_8000: ""
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL, e.g. https://meet.example.com}
       DISABLE_HTTPS: 1
       ENABLE_HTTP_REDIRECT: 0
@@ -47,11 +50,14 @@ services:
     depends_on: [prosody]
 
   prosody:
-    image: jitsi/prosody:${JITSI_TAG:-stable}
+    image: ghcr.io/jitsi/prosody:${JITSI_TAG:-stable-11509-2}
     restart: unless-stopped
     expose: ["5222", "5347", "5280"]
     volumes:
-      - prosody-config:/config
+      # Fresh volumes for the unprivileged (uid 1000) image: the old root-owned "prosody-config" volume is not reused.
+      # Nothing is lost: users sign in with JWT and the service accounts are registered again from the env at start.
+      - prosody-cfg:/config
+      - prosody-data:/var/lib/prosody
       - prosody-plugins:/prosody-plugins-custom
     environment:
       <<: *common-env
@@ -63,9 +69,17 @@ services:
       # Moderator only from the token: context.user.moderator=true or affiliation owner/moderator -> moderator,
       # any other token holder (students) -> plain member. See resources/prosody-plugins/mod_token_affiliation.lua
       XMPP_MUC_MODULES: ${XMPP_MUC_MODULES:-token_affiliation}
+      # TURN (the "turn" service below), handed to browsers through XEP-0215 with short-lived credentials.
+      # Empty TURN_HOST = TURN off. See docs/jitsi-turn.md.
+      TURN_CREDENTIALS: ${SERVICE_PASSWORD_TURN:-}
+      TURN_HOST: ${TURN_HOST:-}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURN_TRANSPORT: ${TURN_TRANSPORT:-udp,tcp}
+      TURNS_HOST: ${TURN_HOST:-}
+      TURNS_PORT: ${TURNS_PORT:-5349}
 
   jicofo:
-    image: jitsi/jicofo:${JITSI_TAG:-stable}
+    image: ghcr.io/jitsi/jicofo:${JITSI_TAG:-stable-11509-2}
     restart: unless-stopped
     environment:
       <<: *common-env
@@ -76,7 +90,7 @@ services:
     depends_on: [prosody]
 
   jvb:
-    image: jitsi/jvb:${JITSI_TAG:-stable}
+    image: ghcr.io/jitsi/jvb:${JITSI_TAG:-stable-11509-2}
     restart: unless-stopped
     ports:
       - "10000:10000/udp"
@@ -93,14 +107,13 @@ services:
     build:
       context: docker/jibri
     restart: unless-stopped
-    cap_add:
-      - SYS_ADMIN
-      - NET_BIND_SERVICE
-    devices:
-      - /dev/snd:/dev/snd
+    # Since stable-11146 Jibri runs unprivileged, records audio through PulseAudio inside the container and needs
+    # neither SYS_ADMIN nor /dev/snd (no snd-aloop module on the host).
     shm_size: 2gb
     volumes:
-      - jibri-recordings:/config/recordings
+      # Jibri's working storage (raw recordings + logs), writable by uid 1000; finalize.sh moves each finished lecture
+      # out of it into lecture-recordings.
+      - jibri-storage:/storage
       - lecture-recordings:/recordings
     environment:
       <<: *common-env
@@ -109,7 +122,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL, e.g. https://meet.example.com}
       JIBRI_XMPP_PASSWORD: ${SERVICE_PASSWORD_JIBRI}
       JIBRI_RECORDER_PASSWORD: ${SERVICE_PASSWORD_RECORDER}
-      JIBRI_RECORDING_DIR: /config/recordings
+      JIBRI_RECORDING_DIR: /storage/recordings
       JIBRI_FINALIZE_RECORDING_SCRIPT_PATH: /opt/abaqera/finalize.sh
       RECORDER_API_URL: ${RECORDER_API_URL:-}
       RECORDER_SECRET: ${RECORDER_SECRET:-}
@@ -118,6 +131,26 @@ services:
       DISPLAY: ":0"
       DISPLAY_NAME: Recorder
     depends_on: [prosody]
+
+  # TURN relay (coturn) for students whose network blocks UDP 10000. Host networking: it needs a range of relay ports
+  # and must reach the JVB on the public IP. Needs its own DNS-only hostname (TURN_HOST), see docs/jitsi-turn.md.
+  turn:
+    build:
+      context: docker/coturn
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - turn-data:/var/lib/coturn
+    environment:
+      TURN_DOMAIN: ${TURN_HOST:-}
+      TURN_SECRET: ${SERVICE_PASSWORD_TURN:-}
+      TURN_EXTERNAL_IP: ${JVB_ADVERTISE_IPS:-}
+      TURN_PORT: ${TURN_PORT:-3478}
+      TURNS_PORT: ${TURNS_PORT:-5349}
+      TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
+      TURN_MAX_PORT: ${TURN_MAX_PORT:-49359}
+      # Cloudflare API token (Zone:DNS:Edit + Zone:Read on the domain) for the Let's Encrypt DNS challenge.
+      CF_Token: ${TURN_CF_API_TOKEN:-}
 
   # Plays recorded lectures to the dashboard: expiring signed links only. Give it its own domain in Coolify
   # (e.g. recordings.geniusesksa.com) and put that address in the API as Jitsi__RecordingsUrl.
@@ -144,8 +177,10 @@ services:
       - lecture-recordings:/recordings
 
 volumes:
-  prosody-config:
+  prosody-cfg:
+  prosody-data:
   prosody-plugins:
-  jibri-recordings:
+  jibri-storage:
+  turn-data:
   # The organised library: courses/<course>/<cohort>/<date>_session-NN_<time>_<room>/ (see docs/lecture-recordings.md)
   lecture-recordings:

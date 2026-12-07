@@ -3,21 +3,12 @@
 ## 1. Recording on the VPS
 
 `docker-compose.yml` now has a `jibri` service. Jibri opens the meeting in a headless Chrome and records it, so the host needs
-a virtual sound card and enough CPU. VPS planned: 1 TB disk, 24 GB RAM, 8 cores (confirm with `nproc`).
+enough CPU and RAM. VPS planned: 1 TB disk, 24 GB RAM, 8 cores (confirm with `nproc`).
 
-### Prepare the host (once, as root, over SSH)
-
-```bash
-nproc && free -h && df -h /                 # confirm cores, RAM, disk
-uname -r                                    # must be a real KVM kernel, not OpenVZ/LXC
-sudo apt-get install -y linux-modules-extra-$(uname -r)
-sudo modprobe snd-aloop && lsmod | grep snd_aloop
-echo snd-aloop | sudo tee /etc/modules-load.d/snd-aloop.conf   # survives reboot
-ls /dev/snd                                 # must list the loopback card (e.g. controlC*)
-```
-
-If `modprobe snd-aloop` fails the provider's kernel does not support it: recording cannot run on that VPS, ask the provider
-for a KVM plan or a different kernel.
+Since the images were pinned to docker-jitsi-meet `stable-11509-2` (see [jitsi-versions.md](jitsi-versions.md)), Jibri runs
+unprivileged and captures audio through PulseAudio inside its container: the `snd-aloop` host module, `/dev/snd` and
+`SYS_ADMIN` are **no longer needed**. A module loaded earlier does no harm. The start-up check in the jibri log
+(`ABAQERA-CHECK ...`) reports shared memory, `PUBLIC_URL`, the XMPP passwords and whether the recording folders are writable.
 
 ### Capacity
 
@@ -28,7 +19,7 @@ holds around 900 hours: plan a clean-up or upload job. **Needed from the owner: 
 ### Coolify
 
 * Compose now reads `SERVICE_PASSWORD_JIBRI` and `SERVICE_PASSWORD_RECORDER`: Coolify generates them like the existing ones.
-* Redeploy the whole stack. Recordings land in the `jibri-recordings` volume (`/config/recordings` in the container).
+* Redeploy the whole stack. Raw recordings land in the `jibri-storage` volume (`/storage/recordings` in the container).
 
 ### Start recording
 
@@ -39,7 +30,7 @@ A server-side trigger (a Prosody module asking Jicofo for Jibri) would cover the
 ### Where the files go
 
 Jibri's finalize script moves each file into an organised library and registers it with the Abaqera API, see
-[lecture-recordings.md](lecture-recordings.md). The `jibri-recordings` volume is only a temporary landing place.
+[lecture-recordings.md](lecture-recordings.md). The `jibri-storage` volume is only a temporary landing place.
 
 ## 2. Sign in from the browser with the Abaqera account
 
