@@ -6,7 +6,10 @@ FROM ghcr.io/jitsi/jibri:stable-11509-2
 USER root
 
 COPY finalize.sh /opt/abaqera/finalize.sh
-RUN sed -i 's/\r$//' /opt/abaqera/finalize.sh && chmod 0755 /opt/abaqera/finalize.sh
+RUN sed -i 's/\r$//' /opt/abaqera/finalize.sh && chmod 0755 /opt/abaqera/finalize.sh \
+ # A new lecture-recordings volume first mounted here takes this owner, so finalize.sh (uid 1000) can write to it
+ # even before recordings-cleaner opens it up.
+ && mkdir -p /recordings && chown s6:s6 /recordings
 
 # Start-up diagnostics: "ABAQERA-CHECK OK|FAIL|WARN" lines in the jibri log say why recording would fail.
 # The image uses s6-overlay v3 (no /etc/cont-init.d), so the check is an s6-rc oneshot that runs after Jibri's config.

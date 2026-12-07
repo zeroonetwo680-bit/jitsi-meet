@@ -25,6 +25,7 @@ mkdir -p "$CERT_DIR" "$STATE/acme"
 
 issue_cert() {
     if [ -z "${CF_Token:-}" ]; then
+        [ -s "$CERT_DIR/fullchain.pem" ] && { log "CF_Token is empty: using the existing certificate, it will not renew"; return; }
         log "CF_Token is empty: no certificate, TURN over TLS (port $TLS_PORT) stays off; plain TURN on $PORT still works"
         return
     fi
@@ -53,7 +54,6 @@ ARGS=(
     --max-port="$MAX_PORT"
     --fingerprint
     --no-multicast-peers
-    --no-software-attribute
     --stale-nonce=600
     --log-file=stdout
     --simple-log
@@ -74,10 +74,11 @@ ARGS=(
     --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
 )
 if [ -s "$CERT_DIR/fullchain.pem" ] && [ -s "$CERT_DIR/privkey.pem" ]; then
-    ARGS+=(--tls-listening-port="$TLS_PORT" --cert="$CERT_DIR/fullchain.pem" --pkey="$CERT_DIR/privkey.pem" --no-dtls)
+    # DTLS is off by default since coturn 4.19 (--no-dtls no longer exists); browsers use TLS over TCP only.
+    ARGS+=(--tls-listening-port="$TLS_PORT" --cert="$CERT_DIR/fullchain.pem" --pkey="$CERT_DIR/privkey.pem")
     log "TURN on $PORT (udp+tcp) and TURN over TLS on $TLS_PORT for $DOMAIN, relay ports $MIN_PORT-$MAX_PORT"
 else
-    ARGS+=(--no-tls --no-dtls)
+    ARGS+=(--no-tls)
     log "TURN on $PORT (udp+tcp) only, no certificate yet for $DOMAIN"
 fi
 
@@ -85,10 +86,16 @@ turnserver "${ARGS[@]}" &
 PID=$!
 trap 'kill -TERM "$PID" 2>/dev/null; wait "$PID"; exit 0' TERM INT
 
-# Renew once a day; coturn reloads the certificate on SIGUSR2 without dropping calls.
+# Renew once a day; coturn reloads the certificate on SIGUSR2 without dropping calls. Wake up as soon as turnserver
+# exits too, so the container stops and Docker restarts it instead of looking healthy with no TURN running.
 while kill -0 "$PID" 2>/dev/null; do
     sleep 86400 &
-    wait $!
+    SLEEP_PID=$!
+    wait -n "$PID" "$SLEEP_PID"
+    if ! kill -0 "$PID" 2>/dev/null; then
+        kill "$SLEEP_PID" 2>/dev/null
+        break
+    fi
     [ -n "${CF_Token:-}" ] || continue
     before=$(cksum "$CERT_DIR/fullchain.pem" 2>/dev/null)
     if [ -z "$before" ]; then
