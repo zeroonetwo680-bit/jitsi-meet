@@ -47,3 +47,8 @@ config.toolbarButtons = [
     'security',
     'hangup'
 ];
+
+// Phones and tablets join in their own browser. Without this the deep-linking page is shown first, and because no
+// Abaqera app is offered (MOBILE_APP_PROMO is off) it only says "Video chat isn't available on mobile".
+config.deeplinking = Object.assign(config.deeplinking || {}, { disabled: true });
+config.disableDeepLinking = true;
