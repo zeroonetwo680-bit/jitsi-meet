@@ -4,10 +4,11 @@
 
 | Where | Value |
 |---|---|
-| `docker-compose.yml`: prosody, jicofo, jvb | `ghcr.io/jitsi/<service>:${JITSI_TAG:-stable-11509-2}` |
+| `docker-compose.yml`: jicofo, jvb | `ghcr.io/jitsi/<service>:${JITSI_TAG:-stable-11509-2}` |
 | `.env.example` | `JITSI_TAG=stable-11509-2` |
 | `Dockerfile` (web) | `FROM ghcr.io/jitsi/web:stable-11509-2` |
 | `docker/jibri/Dockerfile` | `FROM ghcr.io/jitsi/jibri:stable-11509-2` |
+| `docker/prosody/Dockerfile` | `FROM ghcr.io/jitsi/prosody:stable-11509-2` |
 | `docker/coturn/Dockerfile` | `FROM coturn/coturn:4.19.2-r0-alpine`, acme.sh `3.1.7` |
 
 ## Why this release

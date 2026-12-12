@@ -53,7 +53,10 @@ services:
     depends_on: [prosody]
 
   prosody:
-    image: ghcr.io/jitsi/prosody:${JITSI_TAG:-stable-11509-2}
+    # Jitsi's Prosody plus the academy's attendance module (docker/prosody): it tells the Abaqera API who entered and
+    # left each lecture.
+    build:
+      context: docker/prosody
     restart: unless-stopped
     expose: ["5222", "5347", "5280"]
     volumes:
@@ -71,7 +74,10 @@ services:
       JIBRI_RECORDER_PASSWORD: ${SERVICE_PASSWORD_RECORDER}
       # Moderator only from the token: context.user.moderator=true or affiliation owner/moderator -> moderator,
       # any other token holder (students) -> plain member. See resources/prosody-plugins/mod_token_affiliation.lua
-      XMPP_MUC_MODULES: ${XMPP_MUC_MODULES:-token_affiliation}
+      XMPP_MUC_MODULES: ${XMPP_MUC_MODULES:-token_affiliation},abaqera_presence
+      # Attendance (mod_abaqera_presence): the same address and secret as the recorder. Empty = off.
+      RECORDER_API_URL: ${RECORDER_API_URL:-}
+      RECORDER_SECRET: ${RECORDER_SECRET:-}
       # TURN (the "turn" service below), handed to browsers through XEP-0215 with short-lived credentials.
       # Empty TURN_HOST = TURN off. See docs/jitsi-turn.md.
       TURN_CREDENTIALS: ${SERVICE_PASSWORD_TURN:-}
